@@ -567,6 +567,42 @@ def test_pipe_by_pipe():
     assert G.nodes[107733]["chamber_floor_elevation"] < -1
 
 
+def test_pipe_by_pipe_excavation_cost():
+    """Use burial depths for costs regardless of the elevation datum."""
+    designs = []
+    for elevation_shift in (20.0, 0.0, 100.0):
+        graph = nx.MultiDiGraph()
+        graph.add_node(
+            "upstream",
+            surface_elevation=-6.0 + elevation_shift,
+            contributing_area=100.0,
+        )
+        graph.add_node(
+            "downstream",
+            surface_elevation=-7.0 + elevation_shift,
+            contributing_area=0.0,
+        )
+        graph.add_edge("upstream", "downstream", length=100.0)
+        params = parameters.HydraulicDesign()
+
+        result = gu.pipe_by_pipe(graph, params)
+
+        pipe = result.edges["upstream", "downstream", 0]
+        downstream_depth = (
+            graph.nodes["downstream"]["surface_elevation"]
+            - result.nodes["downstream"]["chamber_floor_elevation"]
+        )
+        average_depth = (params.min_depth + downstream_depth) / 2
+        volume = 100.0 * (pipe["diameter"] + 0.3) * (average_depth + 0.1)
+        assert pipe["cost_usd"] == pytest.approx(
+            gu.pipe_by_pipe.calculate_cost(volume, pipe["diameter"])
+        )
+        designs.append(pipe)
+
+    assert designs[1] == pytest.approx(designs[0])
+    assert designs[2] == pytest.approx(designs[0])
+
+
 def get_edge_types(G):
     """Get the edge types in the graph."""
     edge_types = set()

@@ -130,6 +130,7 @@ class pipe_by_pipe(
 
     def evaluate_design(
         self,
+        us_elevation: float,
         ds_elevation: float,
         chamber_floor: float,
         edge_length: float,
@@ -145,6 +146,7 @@ class pipe_by_pipe(
         containing the design parameters and their values.
 
         Args:
+            us_elevation (float): The upstream surface elevation
             ds_elevation (float): The downstream elevation
             chamber_floor (float): The elevation of the chamber floor
             edge_length (float): The length of the edge
@@ -180,7 +182,8 @@ class pipe_by_pipe(
         v = (slope**0.5) * (R ** (2 / 3)) / n
         filling_ratio = Q / (v * A)
         # buffers from: https://www.polypipe.com/sites/default/files/Specification_Clauses_Underground_Drainage.pdf
-        average_depth = (depth + chamber_floor) / 2
+        upstream_depth = us_elevation - chamber_floor
+        average_depth = (depth + upstream_depth) / 2
         V = edge_length * (diam + 0.3) * (average_depth + 0.1)
         cost = self.calculate_cost(V, diam)
         v_feasibility = max(hydraulic_design.min_v - v, 0) + max(
@@ -246,6 +249,7 @@ class pipe_by_pipe(
 
     def design_pipe(
         self,
+        us_elevation: float,
         ds_elevation: float,
         chamber_floor: float,
         edge_length: float,
@@ -260,6 +264,7 @@ class pipe_by_pipe(
         associated with: surcharging, velocity and filling ratio.
 
         Args:
+            us_elevation (float): The upstream surface elevation
             ds_elevation (float): The downstream elevationq
             chamber_floor (float): The elevation of the chamber floor
             edge_length (float): The length of the edge
@@ -276,6 +281,7 @@ class pipe_by_pipe(
         # Evaluate designs
         pipes = [
             self.evaluate_design(
+                us_elevation,
                 ds_elevation,
                 chamber_floor,
                 edge_length,
@@ -349,6 +355,7 @@ class pipe_by_pipe(
 
             # Design the pipe to find the diameter and invert depth
             pipe = self.design_pipe(
+                surface_elevations[node],
                 surface_elevations[ds_node],
                 chamber_floor[node],
                 edge["length"],
