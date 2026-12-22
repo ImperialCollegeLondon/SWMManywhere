@@ -153,14 +153,15 @@ def interpolate_points_on_raster(
         y_grid = np.linspace(src.bounds.bottom, src.bounds.top, src.height)
 
         # Define grid
+        data_flipped = np.flipud(data)
         xx, yy = np.meshgrid(x_grid, y_grid)
-        grid = np.vstack([xx.ravel(), yy.ravel()]).T
-        values = data.ravel()
+        grid = np.vstack([yy.ravel(), xx.ravel()]).T
+        values = data_flipped.ravel()
 
         # Define interpolator
         interp = RegularGridInterpolator(
             (y_grid, x_grid),
-            np.flipud(data),
+            data_flipped,
             method="linear",
             bounds_error=False,
             fill_value=None,
