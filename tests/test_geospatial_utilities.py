@@ -88,6 +88,88 @@ def test_interpolate_points_on_raster(mock_rst_open):
     assert result == [2.75, 2.25]
 
 
+def test_interpolate_points_on_raster_with_nodata(tmp_path):
+    """Test nearest non-NaN fallback uses matching (y, x) order and flipped data."""
+    raster_fid = tmp_path / "utm_nodata.tif"
+    # Stored top-to-bottom: top row (y=5710100) [100, 200, 300],
+    # bottom row (y=5710000) [10, 0, nodata].
+    data = np.array([[100.0, 200.0, 300.0], [10.0, 0.0, -9999.0]], dtype=np.float64)
+    transform = rst.transform.from_bounds(
+        700000.0, 5710000.0, 700200.0, 5710100.0, 3, 2
+    )
+    with rst.open(
+        raster_fid,
+        "w",
+        driver="GTiff",
+        height=2,
+        width=3,
+        count=1,
+        dtype="float64",
+        crs="EPSG:32630",
+        transform=transform,
+        nodata=-9999.0,
+    ) as dst:
+        dst.write(data, 1)
+
+    # Query near nodata cell (700200, 5710000): nearest non-NaN is (700100, 5710000)
+    # with value 0.0 (80.6 m), not (700200, 5710100) with value 300.0 (92.2 m).
+    # Query at (700100, 5710000) also hits the fallback via linear interpolation with
+    # its nodata neighbor and must return its own value (0.0).
+    result = go.interpolate_points_on_raster(
+        [700180.0, 700100.0, 700000.0],
+        [5710010.0, 5710000.0, 5710100.0],
+        raster_fid,
+    )
+    assert result == [0.0, 0.0, 100.0]
+
+    # Empty coordinate lists return an empty list.
+    assert go.interpolate_points_on_raster([], [], raster_fid) == []
+
+    # Separate test with non-zero nearest value to catch vertical flip independently.
+    flipped_fid = tmp_path / "utm_nodata_flip.tif"
+    flipped_data = np.array(
+        [[100.0, 200.0, -9999.0], [10.0, 20.0, 30.0]], dtype=np.float64
+    )
+    with rst.open(
+        flipped_fid,
+        "w",
+        driver="GTiff",
+        height=2,
+        width=3,
+        count=1,
+        dtype="float64",
+        crs="EPSG:32630",
+        transform=transform,
+        nodata=-9999.0,
+    ) as dst:
+        dst.write(flipped_data, 1)
+
+    # Nearest non-NaN to (700180, 5710090) is top-center (700100, 5710100) = 200.0
+    # (80.6 m), not bottom-right (700200, 5710000) = 30.0 (92.2 m).
+    assert go.interpolate_points_on_raster([700180.0], [5710090.0], flipped_fid) == [
+        200.0
+    ]
+
+    # All-nodata raster still raises ValueError.
+    empty_fid = tmp_path / "all_nodata.tif"
+    with rst.open(
+        empty_fid,
+        "w",
+        driver="GTiff",
+        height=2,
+        width=3,
+        count=1,
+        dtype="float64",
+        crs="EPSG:32630",
+        transform=transform,
+        nodata=-9999.0,
+    ) as dst:
+        dst.write(np.full((2, 3), -9999.0, dtype=np.float64), 1)
+
+    with pytest.raises(ValueError, match="No non NaN values found in grid"):
+        go.interpolate_points_on_raster([700100.0], [5710050.0], empty_fid)
+
+
 def test_get_utm():
     """Test the get_utm_epsg function."""
     # Test a northern hemisphere point
